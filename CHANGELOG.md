@@ -1,3 +1,1 @@
-- Updated to 26.3 (@Sheltor8).
-- Add basic API (@Serendisand).
-- Add support for Placeholder API on Fabric (@Serendisand).
+- Updated to 26.4 (@Sheltor8).
