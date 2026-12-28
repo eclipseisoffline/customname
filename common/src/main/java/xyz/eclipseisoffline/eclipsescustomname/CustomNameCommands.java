@@ -2,7 +2,6 @@ package xyz.eclipseisoffline.eclipsescustomname;
 
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
@@ -10,6 +9,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.NbtOps;
@@ -53,10 +53,8 @@ public class CustomNameCommands {
 
         dispatcher.register(
                 Commands.literal("itemname")
-                        .requires(permissionCheck(CustomNamePermissions.ITEM_NAME)
-                                .and(CommandSourceStack::isPlayer)
-                                .and(_ -> CustomName.getConfig().formattingEnabled()))
-                        .then(Commands.argument("name", StringArgumentType.greedyString())
+                        .requires(permissionCheck(CustomNamePermissions.ITEM_NAME))
+                        .then(Commands.argument("name", StringArgument.greedyString())
                                 .executes(context -> {
                                     ServerPlayer player = context.getSource().getPlayerOrException();
 
@@ -67,8 +65,8 @@ public class CustomNameCommands {
 
                                     Component argument;
                                     try {
-                                        argument = CustomNameUtil.nameArgumentToComponent(StringArgumentType.getString(context, "name"),
-                                                true, true, true);
+                                        argument = CustomNameUtil.nameArgumentToComponent(StringArgument.getString(context, "name"),
+                                                CustomName.getConfig().formattingEnabled(), true, true);
                                     } catch (IllegalArgumentException exception) {
                                         throw new SimpleCommandExceptionType(Component.literal(exception.getMessage())).create();
                                     }
@@ -88,10 +86,8 @@ public class CustomNameCommands {
 
         dispatcher.register(
                 Commands.literal("itemlore")
-                        .requires(permissionCheck(CustomNamePermissions.ITEM_LORE)
-                                .and(CommandSourceStack::isPlayer)
-                                .and(_ -> CustomName.getConfig().formattingEnabled()))
-                        .then(Commands.argument("lore", StringArgumentType.greedyString())
+                        .requires(permissionCheck(CustomNamePermissions.ITEM_LORE))
+                        .then(Commands.argument("lore", StringArgument.greedyString())
                                 .executes(context -> {
                                     ServerPlayer player = context.getSource().getPlayerOrException();
 
@@ -103,9 +99,9 @@ public class CustomNameCommands {
 
                                     List<Component> arguments = new ArrayList<>();
                                     try {
-                                        List<String> lines = splitArgument(StringArgumentType.getString(context, "lore"));
+                                        List<String> lines = splitArgument(StringArgument.getString(context, "lore"));
                                         for (String line : lines) {
-                                            Component argument = CustomNameUtil.nameArgumentToComponent(line, true, true, true);
+                                            Component argument = CustomNameUtil.nameArgumentToComponent(line, CustomName.getConfig().formattingEnabled(), true, true);
 
                                             if (ChatFormatting.stripFormatting(argument.getString()).isEmpty()) {
                                                 throw new SimpleCommandExceptionType(Component.nullToEmpty("Invalid item lore")).create();
@@ -136,9 +132,8 @@ public class CustomNameCommands {
     private static LiteralArgumentBuilder<CommandSourceStack> playerNameCommand(NameType nameType) {
         return Commands.literal(nameType.getSerializedName())
                 .requires(permissionCheck(nameType.getPermission())
-                        .or(CustomName.getConfig().groups().partOfGroup(nameType))
-                        .and(CommandSourceStack::isPlayer))
-                .then(Commands.argument("name", StringArgumentType.greedyString())
+                        .or(CustomName.getConfig().groups().partOfGroup(nameType)))
+                .then(Commands.argument("name", StringArgument.greedyString())
                         .suggests(CustomName.getConfig().groups().createSuggestionsProvider(nameType))
                         .executes(updatePlayerName(nameType, false))
                 )
@@ -149,7 +144,7 @@ public class CustomNameCommands {
         return Commands.literal(nameType.getSerializedName())
                 .requires(permissionCheck(nameType.getPermission()).and(permissionCheck(CustomNamePermissions.OTHER)))
                 .then(Commands.argument("player", EntityArgument.player())
-                        .then(Commands.argument("name", StringArgumentType.greedyString())
+                        .then(Commands.argument("name", StringArgument.greedyString())
                                 .executes(updatePlayerName(nameType, true))
                         )
                         .executes(menuOrClearPlayerName(nameType, true))
@@ -163,7 +158,7 @@ public class CustomNameCommands {
 
             boolean bypassRestrictions = CustomName.getConfig().operatorsBypassRestrictions() && checkPermission(context.getSource(), CustomNamePermissions.BYPASS_RESTRICTIONS);
             try {
-                name = CustomNameUtil.playerNameArgumentToComponent(StringArgumentType.getString(context, "name"), bypassRestrictions);
+                name = CustomNameUtil.playerNameArgumentToComponent(StringArgument.getString(context, "name"), bypassRestrictions);
             } catch (IllegalArgumentException exception) {
                 throw new SimpleCommandExceptionType(Component.nullToEmpty(exception.getMessage())).create();
             }
@@ -201,7 +196,7 @@ public class CustomNameCommands {
         menu.add(Component.literal("You have the following " + nameType.getPlural() + " available to you:"));
 
         PlayerNameManager manager = PlayerNameManager.getPlayerNameManager(source);
-        List<ParsedPlayerName> available = CustomName.getConfig().groups().validNames(source, nameType);
+        List<ParsedPlayerName> available = CustomName.getConfig().groups().validNames(source.getPlayerOrException(), nameType);
         for (ParsedPlayerName name : available) {
             menu.add(Component.literal("- ")
                     .append(name.parsed())

@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
@@ -31,10 +32,14 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
+import org.jspecify.annotations.Nullable;
 import xyz.eclipseisoffline.commonpermissionsapi.api.CommonPermissionNode;
 import xyz.eclipseisoffline.commonpermissionsapi.api.CommonPermissions;
 
@@ -172,7 +177,11 @@ public record CustomNameConfig(boolean formattingEnabled, boolean requirePermiss
                     .collect(Collectors.toMap(Pair::getFirst, Pair::getSecond)));
         }
 
-        public List<ParsedPlayerName> validNames(CommandSourceStack source, NameType nameType) {
+        public List<ParsedPlayerName> validNames(@Nullable ServerPlayer player, NameType nameType) {
+            if (player == null) {
+                return List.of();
+            }
+
             List<CustomNameGroup> groups = parsedGroups.get(nameType);
             if (groups == null) {
                 return List.of();
@@ -180,7 +189,7 @@ public record CustomNameConfig(boolean formattingEnabled, boolean requirePermiss
 
             List<ParsedPlayerName> names = new ArrayList<>();
             for (CustomNameGroup group : groups) {
-                if (CommonPermissions.check(source, group.permission)) {
+                if (CommonPermissions.check(player, group.permission)) {
                     names.addAll(group.allowedNames);
                 }
             }
@@ -189,7 +198,7 @@ public record CustomNameConfig(boolean formattingEnabled, boolean requirePermiss
         }
 
         public boolean validName(CommandSourceStack source, NameType nameType, Component name) {
-            return validNames(source, nameType).stream()
+            return validNames(source.getPlayer(), nameType).stream()
                     .map(ParsedPlayerName::parsed)
                     .anyMatch(Predicate.isEqual(name));
         }
@@ -198,12 +207,17 @@ public record CustomNameConfig(boolean formattingEnabled, boolean requirePermiss
             return parsedGroups.getOrDefault(type, List.of()).stream()
                     .map(group -> CommonPermissions.require(group.permission))
                     .reduce(Predicate::or)
-                    .orElse(_ -> false);
+                    .orElse(CommonPermissions.safeWrap(_ -> false));
         }
 
         public SuggestionProvider<CommandSourceStack> createSuggestionsProvider(NameType nameType) {
-            return (context, builder) ->
-                    SharedSuggestionProvider.suggest(validNames(context.getSource(), nameType).stream().map(ParsedPlayerName::raw), builder);
+            return SuggestionProviders.serverOnly((_, context, builder) -> {
+                Entity source = context.getSource().entity();
+                if (source instanceof ServerPlayer player) {
+                    return SuggestionContext.suggest(validNames(player, nameType).stream().map(ParsedPlayerName::raw), builder);
+                }
+                return Suggestions.empty();
+            });
         }
 
         static {
