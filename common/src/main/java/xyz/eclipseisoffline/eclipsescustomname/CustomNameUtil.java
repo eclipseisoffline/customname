@@ -34,11 +34,17 @@ public class CustomNameUtil {
         return nameArgumentToComponent(argument, CustomName.getConfig().formattingEnabled(), spaceAllowed, false);
     }
 
+    public static Component itemNameArgumentToComponent(String argument) {
+        return nameArgumentToComponent(argument, CustomName.getConfig().formattingEnabled(), true,
+                !CustomName.getConfig().italicItemNames());
+    }
+
     public static Component nameArgumentToComponent(String argument, boolean formattingEnabled,
                                                     boolean spaceAllowed, boolean forceDisableItalics) {
         if (!spaceAllowed) {
             argument = argument.split(" ")[0];
         }
+
         if (formattingEnabled) {
             MutableComponent complete = Component.empty();
 
@@ -127,8 +133,19 @@ public class CustomNameUtil {
             if (!currentText.isEmpty()) {
                 complete.append(Component.literal(currentText.toString()).setStyle(currentStyle));
             }
+
+            // complete is always an empty component with siblings added to it
+            // if there is only 1 sibling, unwrap it
+            if (complete.getSiblings().size() == 1) {
+                return complete.getSiblings().getFirst();
+            }
             return complete;
+        } else {
+            MutableComponent component = Component.literal(argument);
+            if (forceDisableItalics) {
+                return component.withStyle(style -> style.withItalic(false));
+            }
+            return component;
         }
-        return Component.nullToEmpty(argument);
     }
 }

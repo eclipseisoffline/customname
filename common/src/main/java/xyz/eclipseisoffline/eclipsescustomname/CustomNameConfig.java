@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
@@ -31,16 +32,20 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
+import org.jspecify.annotations.Nullable;
 import xyz.eclipseisoffline.commonpermissionsapi.api.CommonPermissionNode;
 import xyz.eclipseisoffline.commonpermissionsapi.api.CommonPermissions;
 
 public record CustomNameConfig(boolean formattingEnabled, boolean requirePermissions, List<Pattern> blacklistedNames,
-                               int maxNameLength, boolean operatorsBypassRestrictions, CustomNameDisplaySettings displaySettings,
-                               CustomNameGroups groups) {
+                               int maxNameLength, boolean operatorsBypassRestrictions, boolean italicItemNames,
+                               CustomNameDisplaySettings displaySettings, CustomNameGroups groups) {
     private static final int MAX_MAX_LENGTH = 32;
     private static final Path CONFIG_FILE = Path.of(CustomName.MOD_ID + ".json");
 
@@ -52,13 +57,14 @@ public record CustomNameConfig(boolean formattingEnabled, boolean requirePermiss
                     fallbackIfMissing(PATTERN_CODEC.listOf(), "blacklisted_names", List.of()).forGetter(CustomNameConfig::blacklistedNames),
                     fallbackIfMissing(ExtraCodecs.intRange(1, MAX_MAX_LENGTH), "max_name_length", 16).forGetter(CustomNameConfig::maxNameLength),
                     fallbackIfMissing(Codec.BOOL, "operators_bypass_restrictions", false).forGetter(CustomNameConfig::operatorsBypassRestrictions),
+                    fallbackIfMissing(Codec.BOOL, "italic_item_names", false).forGetter(CustomNameConfig::italicItemNames),
                     fallbackIfMissing(CustomNameDisplaySettings.CODEC_WITH_LEGACY_ALTERNATIVE, "display_above_player", CustomNameDisplaySettings.DEFAULT).forGetter(CustomNameConfig::displaySettings),
                     fallbackIfMissing(CustomNameGroups.CODEC, "name_groups", CustomNameGroups.EMPTY).forGetter(CustomNameConfig::groups)
             ).apply(instance, CustomNameConfig::new)
     );
 
     private static final CustomNameConfig DEFAULT = new CustomNameConfig(true, true, List.of(),
-            16, false, CustomNameDisplaySettings.DEFAULT, CustomNameGroups.EMPTY);
+            16, false, false, CustomNameDisplaySettings.DEFAULT, CustomNameGroups.EMPTY);
 
     public boolean nameBlacklisted(String name) {
         for (Pattern blacklisted : blacklistedNames) {
@@ -172,7 +178,11 @@ public record CustomNameConfig(boolean formattingEnabled, boolean requirePermiss
                     .collect(Collectors.toMap(Pair::getFirst, Pair::getSecond)));
         }
 
-        public List<ParsedPlayerName> validNames(CommandSourceStack source, NameType nameType) {
+        public List<ParsedPlayerName> validNames(@Nullable ServerPlayer player, NameType nameType) {
+            if (player == null) {
+                return List.of();
+            }
+
             List<CustomNameGroup> groups = parsedGroups.get(nameType);
             if (groups == null) {
                 return List.of();
@@ -180,7 +190,7 @@ public record CustomNameConfig(boolean formattingEnabled, boolean requirePermiss
 
             List<ParsedPlayerName> names = new ArrayList<>();
             for (CustomNameGroup group : groups) {
-                if (CommonPermissions.check(source, group.permission)) {
+                if (CommonPermissions.check(player, group.permission)) {
                     names.addAll(group.allowedNames);
                 }
             }
@@ -189,7 +199,7 @@ public record CustomNameConfig(boolean formattingEnabled, boolean requirePermiss
         }
 
         public boolean validName(CommandSourceStack source, NameType nameType, Component name) {
-            return validNames(source, nameType).stream()
+            return validNames(source.getPlayer(), nameType).stream()
                     .map(ParsedPlayerName::parsed)
                     .anyMatch(Predicate.isEqual(name));
         }
@@ -198,12 +208,17 @@ public record CustomNameConfig(boolean formattingEnabled, boolean requirePermiss
             return parsedGroups.getOrDefault(type, List.of()).stream()
                     .map(group -> CommonPermissions.require(group.permission))
                     .reduce(Predicate::or)
-                    .orElse(_ -> false);
+                    .orElse(CommonPermissions.safeWrap(_ -> false));
         }
 
         public SuggestionProvider<CommandSourceStack> createSuggestionsProvider(NameType nameType) {
-            return (context, builder) ->
-                    SharedSuggestionProvider.suggest(validNames(context.getSource(), nameType).stream().map(ParsedPlayerName::raw), builder);
+            return SuggestionProviders.serverOnly((_, context, builder) -> {
+                Entity source = context.getSource().entity();
+                if (source instanceof ServerPlayer player) {
+                    return SuggestionContext.suggest(validNames(player, nameType).stream().map(ParsedPlayerName::raw), builder);
+                }
+                return Suggestions.empty();
+            });
         }
 
         static {

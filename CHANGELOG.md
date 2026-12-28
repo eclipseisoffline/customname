@@ -1,3 +1,3 @@
-- Updated to 26.3 (@Sheltor8).
-- Add basic API (@Serendisand).
-- Add support for Placeholder API on Fabric (@Serendisand).
+- Updated to 26.4 (@Sheltor8).
+- Add `italic_item_names` config option to allow the implicit italic style when using `/itemname` or `/itemlore`. Defaults to `false`.
+- `/itemname` and `/itemlore` are now enabled even when `enable_formatting` is set to `false`, for players with the necessary permissions.
