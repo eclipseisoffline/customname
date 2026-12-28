@@ -65,8 +65,7 @@ public class CustomNameCommands {
 
                                     Component argument;
                                     try {
-                                        argument = CustomNameUtil.nameArgumentToComponent(StringArgument.getString(context, "name"),
-                                                CustomName.getConfig().formattingEnabled(), true, true);
+                                        argument = CustomNameUtil.itemNameArgumentToComponent(StringArgument.getString(context, "name"));
                                     } catch (IllegalArgumentException exception) {
                                         throw new SimpleCommandExceptionType(Component.literal(exception.getMessage())).create();
                                     }
@@ -101,7 +100,7 @@ public class CustomNameCommands {
                                     try {
                                         List<String> lines = splitArgument(StringArgument.getString(context, "lore"));
                                         for (String line : lines) {
-                                            Component argument = CustomNameUtil.nameArgumentToComponent(line, CustomName.getConfig().formattingEnabled(), true, true);
+                                            Component argument = CustomNameUtil.itemNameArgumentToComponent(line);
 
                                             if (ChatFormatting.stripFormatting(argument.getString()).isEmpty()) {
                                                 throw new SimpleCommandExceptionType(Component.nullToEmpty("Invalid item lore")).create();
@@ -279,7 +278,9 @@ public class CustomNameCommands {
     }
 
     private static Predicate<CommandSourceStack> permissionCheck(CommonPermissionNode permission) {
-        return CustomName.getConfig().requirePermissions() ? CommonPermissions.require(permission, PermissionLevel.GAMEMASTERS) : _ -> true;
+        return CustomName.getConfig().requirePermissions()
+                ? CommonPermissions.require(permission, PermissionLevel.GAMEMASTERS)
+                : CommonPermissions.safeWrap(_ -> true);
     }
 
     private static boolean checkPermission(CommandSourceStack source, CommonPermissionNode permission) {

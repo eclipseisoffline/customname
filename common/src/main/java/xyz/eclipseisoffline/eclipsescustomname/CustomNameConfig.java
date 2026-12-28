@@ -44,8 +44,8 @@ import xyz.eclipseisoffline.commonpermissionsapi.api.CommonPermissionNode;
 import xyz.eclipseisoffline.commonpermissionsapi.api.CommonPermissions;
 
 public record CustomNameConfig(boolean formattingEnabled, boolean requirePermissions, List<Pattern> blacklistedNames,
-                               int maxNameLength, boolean operatorsBypassRestrictions, CustomNameDisplaySettings displaySettings,
-                               CustomNameGroups groups) {
+                               int maxNameLength, boolean operatorsBypassRestrictions, boolean italicItemNames,
+                               CustomNameDisplaySettings displaySettings, CustomNameGroups groups) {
     private static final int MAX_MAX_LENGTH = 32;
     private static final Path CONFIG_FILE = Path.of(CustomName.MOD_ID + ".json");
 
@@ -57,13 +57,14 @@ public record CustomNameConfig(boolean formattingEnabled, boolean requirePermiss
                     fallbackIfMissing(PATTERN_CODEC.listOf(), "blacklisted_names", List.of()).forGetter(CustomNameConfig::blacklistedNames),
                     fallbackIfMissing(ExtraCodecs.intRange(1, MAX_MAX_LENGTH), "max_name_length", 16).forGetter(CustomNameConfig::maxNameLength),
                     fallbackIfMissing(Codec.BOOL, "operators_bypass_restrictions", false).forGetter(CustomNameConfig::operatorsBypassRestrictions),
+                    fallbackIfMissing(Codec.BOOL, "italic_item_names", false).forGetter(CustomNameConfig::italicItemNames),
                     fallbackIfMissing(CustomNameDisplaySettings.CODEC_WITH_LEGACY_ALTERNATIVE, "display_above_player", CustomNameDisplaySettings.DEFAULT).forGetter(CustomNameConfig::displaySettings),
                     fallbackIfMissing(CustomNameGroups.CODEC, "name_groups", CustomNameGroups.EMPTY).forGetter(CustomNameConfig::groups)
             ).apply(instance, CustomNameConfig::new)
     );
 
     private static final CustomNameConfig DEFAULT = new CustomNameConfig(true, true, List.of(),
-            16, false, CustomNameDisplaySettings.DEFAULT, CustomNameGroups.EMPTY);
+            16, false, false, CustomNameDisplaySettings.DEFAULT, CustomNameGroups.EMPTY);
 
     public boolean nameBlacklisted(String name) {
         for (Pattern blacklisted : blacklistedNames) {
