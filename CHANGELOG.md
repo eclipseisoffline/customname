@@ -1,3 +1,1 @@
-- Updated to 26.4 (@Sheltor8).
-- Add `italic_item_names` config option to allow the implicit italic style when using `/itemname` or `/itemlore`. Defaults to `false`.
-- `/itemname` and `/itemlore` are now enabled even when `enable_formatting` is set to `false`, for players with the necessary permissions.
+- Fix: "invalid argument" error when running commands and using permissions.
